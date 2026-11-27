@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      # Use the SAME pinned versions as the Docker image,
+      # so the trained model matches the serving environment
+      - name: Install dependencies
+        run: pip install -r requirements-serve.txt pytest httpx
+
+      - name: Create data and train the model
+        run: |
+          python -m src.fraud.make_data
+          python -m src.fraud.train_final
+
+      - name: Run tests (API + quality gate)
+        run: python -m pytest -v
+
+      - name: Build the Docker image
+        run: docker build -t fraud-api:${{ github.sha }} .
+
+      - name: Smoke test the running container
+        run: |
+          docker run -d --name api -p 8000:8000 fraud-api:${{ github.sha }}
+          for i in $(seq 1 20); do curl -sf http://localhost:8000/health && break; sleep 1; done
+          curl -sf -X POST http://localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"amount": 25, "hour": 12, "merchant_category": "grocery", "is_foreign": 0, "card_present": 1, "txn_count_24h": 2, "account_age_days": 3000}'
+          docker logs api

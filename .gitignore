@@ -1,0 +1,10 @@
+.venv/
+data/
+models/
+reports/
+mlruns/
+mlartifacts/
+mlflow.db
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
